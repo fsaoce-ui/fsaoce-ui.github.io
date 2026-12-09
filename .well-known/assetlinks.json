@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.fsaoce_ui.catatanpro",
+      "sha256_cert_fingerprints": [
+        "E8:51:56:E1:6C:73:A4:AB:58:0B:1E:86:94:26:FB:17:2C:72:E2:FC:CA:48:7A:6A:9C:6E:1C:3F:29:AD:2F:33"
+      ]
+    }
+  }
+]
