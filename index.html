@@ -2894,9 +2894,13 @@
       });
     }
 
+    let forceConsent = false;
     async function ensureGoogleToken() {
       if (googleAccessToken && Date.now() < googleTokenExpiry - 60000) return googleAccessToken;
-      return requestGoogleToken(currentUser ? '' : 'select_account');
+      const prompt = forceConsent ? 'consent' : (currentUser ? '' : 'select_account');
+      const tok = await requestGoogleToken(prompt);
+      forceConsent = false;
+      return tok;
     }
 
     async function toggleGoogleLogin() {
@@ -2963,12 +2967,21 @@
     }
 
     // ---------- Google Drive (folder privat appDataFolder, hanya terlihat oleh aplikasi ini) ----------
+    async function driveFail(res, tag) {
+      let reason = '';
+      try {
+        const j = await res.json();
+        reason = (j && j.error && ((j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || j.error.status)) || '';
+      } catch (e) {}
+      return new Error(tag + '-' + res.status + (reason ? ':' + reason : ''));
+    }
+
     async function driveFindBackup(token) {
       const q = encodeURIComponent("name='" + CLOUD_FILE_NAME + "'");
       const res = await fetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=' + q + '&fields=files(id,modifiedTime)', {
         headers: { Authorization: 'Bearer ' + token }
       });
-      if (!res.ok) throw new Error('drive-list-' + res.status);
+      if (!res.ok) throw await driveFail(res, 'drive-list');
       const data = await res.json();
       return (data.files && data.files[0]) || null;
     }
@@ -3028,7 +3041,10 @@
           return true;
         } catch (e) {
           markDirty(true);
-          setCloudState('Belum tersinkron, ketuk layar untuk mencoba lagi');
+          const why = shortReason(e);
+          const m = String(e && e.message || e);
+          if (m.includes('-403') || m.includes('-401') || m === 'access_denied') { googleAccessToken = null; forceConsent = true; }
+          setCloudState('Belum tersinkron: ' + why + '. Ketuk layar untuk mencoba lagi');
           armGestureRetry();
           return false;
         }
@@ -3065,7 +3081,7 @@
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary },
         body: body
       });
-      if (!res.ok) throw new Error('drive-upload-' + res.status);
+      if (!res.ok) throw await driveFail(res, 'drive-upload');
       return notes.length;
     }
 
@@ -3077,7 +3093,7 @@
       const res = await fetch('https://www.googleapis.com/drive/v3/files/' + file.id + '?alt=media', {
         headers: { Authorization: 'Bearer ' + token }
       });
-      if (!res.ok) throw new Error('drive-download-' + res.status);
+      if (!res.ok) throw await driveFail(res, 'drive-download');
       const data = await res.json();
 
       const cloudNotes = Array.isArray(data.notes) ? data.notes.filter(n => n && n.id) : [];
@@ -3169,13 +3185,24 @@
       googleSignOut();
     }
 
+    function shortReason(e) {
+      const m = String(e && e.message || e);
+      if (m === 'popup_failed_to_open') return 'popup diblokir browser';
+      if (m === 'popup_closed') return 'jendela izin ditutup';
+      if (m === 'access_denied') return 'izin ditolak';
+      if (m.includes('accessNotConfigured') || m.includes('SERVICE_DISABLED')) return 'Google Drive API belum aktif di proyek';
+      if (m.includes('insufficientPermissions') || m.includes('PERMISSION_DENIED') || m.includes('-403')) return 'izin Drive belum diberikan';
+      if (m.includes('-401')) return 'sesi Google habis';
+      return m;
+    }
+
     function cloudErrorText(e) {
       const m = String(e && e.message || e);
       if (m === 'gsi-load') return 'Gagal memuat layanan Google. Cek internet.';
       if (m === 'popup_closed' || m === 'access_denied') return 'Izin Google tidak diberikan. Coba lagi dan setujui akses Drive.';
-      if (m.includes('403')) return 'Akses Drive ditolak. Pastikan Google Drive API aktif dan izin "drive.appdata" disetujui.';
+      if (m.includes('403')) { forceConsent = true; return 'Akses Drive ditolak (' + shortReason(e) + '). Ketuk lagi dan centang semua izin yang diminta Google.'; }
       if (m.includes('401')) { googleAccessToken = null; return 'Sesi Google habis. Ketuk lagi untuk melanjutkan.'; }
-      return 'Sinkronisasi gagal (' + m + ').';
+      return 'Sinkronisasi gagal: ' + shortReason(e) + '.';
     }
 
     function updateGoogleUI() {
