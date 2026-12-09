@@ -1,5 +1,5 @@
 // CATATAN PRO - service worker (mode offline)
-const CACHE = 'catatan-pro-v1';
+const CACHE = 'catatan-pro-v2';
 const SHELL = ['./', 'index.html', 'privacy.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const EXTERNAL_OK = ['cdn.tailwindcss.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
